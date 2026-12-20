@@ -256,7 +256,6 @@ async function callApi(base, name, data, useToken = true) {
   const headers = {"Content-Type": "application/json"};
   const token = useToken ? $("token").value.trim() : "";
   if (token) {
-    headers["Authorization"] = "Bearer " + token;
     headers["X-HF-Authorization"] = "Bearer " + token;
   }
   const start = await fetch(base + "/gradio_api/call/" + name, {
