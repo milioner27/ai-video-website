@@ -256,7 +256,7 @@ async function callApi(base, name, data, useToken = true) {
   const headers = {"Content-Type": "application/json"};
   const token = useToken ? $("token").value.trim() : "";
   if (token) {
-    headers["X-HF-Authorization"] = "Bearer " + token;
+    headers["Authorization"] = "Bearer " + token;
   }
   const start = await fetch(base + "/gradio_api/call/" + name, {
     method: "POST", headers, body: JSON.stringify({data})
@@ -309,8 +309,22 @@ $("go").onclick = async () => {
     const imageUrl = fileUrl(IMAGE_SPACE, image[0]);
     if (!imageUrl) throw new Error("Pehla frame nahi bana.");
     setStatus("Frame tayyar hai. Ab " + seconds + " second ki video ban rahi hai, is mein kuch minute lag sakte hain.", true);
+    let frameRef = {url: imageUrl, meta: {_type: "gradio.FileData"}};
+    try {
+      const blob = await (await fetch(imageUrl)).blob();
+      const form = new FormData();
+      form.append("files", blob, "frame.webp");
+      const upHeaders = {};
+      const tok = $("token").value.trim();
+      if (tok) upHeaders["Authorization"] = "Bearer " + tok;
+      const up = await fetch(VIDEO_SPACE + "/gradio_api/upload", {method: "POST", headers: upHeaders, body: form});
+      if (up.ok) {
+        const paths = await up.json();
+        if (paths && paths[0]) frameRef = {path: paths[0], meta: {_type: "gradio.FileData"}};
+      }
+    } catch (e) { /* url wala frame hi istemal hoga */ }
     const video = await callEngine(VIDEO_SPACE, "generate_video", [
-      {url: imageUrl, meta: {_type: "gradio.FileData"}},
+      frameRef,
       null,
       prompt + ", smooth cinematic motion, same character, same scene",
       4, NEGATIVE, seconds, 1, 1, 42, true, 6,
