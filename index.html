@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jano Studio — AI Video Generator</title>
+<meta name="description" content="Create cinematic AI videos up to 10 seconds.">
+<style>
+:root{
+  --bg:#07080c; --panel:rgba(255,255,255,.045); --panel2:rgba(255,255,255,.07);
+  --line:rgba(255,255,255,.10); --text:#f5f6f8; --muted:#9aa1b1;
+  --violet:#7c6cff; --cyan:#38d6ff; --pink:#ff5ca8;
+  --radius:20px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:"Inter","SF Pro Display",system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+/* Animated aurora background */
+.aurora{position:fixed;inset:0;z-index:-2;overflow:hidden;background:
+  radial-gradient(1200px 700px at 80% -10%,rgba(124,108,255,.20),transparent 60%),
+  radial-gradient(900px 600px at 0% 110%,rgba(56,214,255,.12),transparent 60%),var(--bg)}
+.aurora::before,.aurora::after{content:"";position:absolute;width:55vmax;height:55vmax;border-radius:50%;
+  filter:blur(90px);opacity:.5;will-change:transform}
+.aurora::before{background:radial-gradient(circle at 30% 30%,#7c6cff,transparent 65%);
+  top:-18vmax;right:-12vmax;animation:drift1 22s ease-in-out infinite alternate}
+.aurora::after{background:radial-gradient(circle at 70% 70%,#0e7ea8,transparent 65%);
+  bottom:-22vmax;left:-14vmax;animation:drift2 26s ease-in-out infinite alternate}
+@keyframes drift1{from{transform:translate(0,0) scale(1)}to{transform:translate(-9vmax,7vmax) scale(1.18)}}
+@keyframes drift2{from{transform:translate(0,0) scale(1.1)}to{transform:translate(8vmax,-6vmax) scale(.94)}}
+.grid-overlay{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.35;
+  background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+  background-size:72px 72px;
+  mask-image:radial-gradient(ellipse 90% 65% at 50% 0%,#000 30%,transparent 75%)}
+
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px 80px}
+nav{display:flex;align-items:center;justify-content:space-between;padding:26px 0;
+  animation:fadeDown .8s cubic-bezier(.22,1,.36,1) both}
+.brand{font-size:15px;font-weight:700;letter-spacing:.34em;text-transform:uppercase}
+.brand span{background:linear-gradient(90deg,var(--violet),var(--cyan));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.nav-note{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+@media(max-width:560px){.nav-note{display:none}}
+
+.hero{text-align:center;padding:54px 0 44px}
+.hero .kicker{font-size:12px;letter-spacing:.42em;text-transform:uppercase;color:var(--muted);
+  animation:fadeUp .9s .05s cubic-bezier(.22,1,.36,1) both}
+.hero h1{font-size:clamp(42px,7vw,76px);line-height:1.04;font-weight:800;letter-spacing:-.03em;margin:18px 0;
+  animation:fadeUp .9s .15s cubic-bezier(.22,1,.36,1) both}
+.hero h1 .grad{background:linear-gradient(92deg,#fff 10%,var(--violet) 45%,var(--cyan) 75%,#fff 105%);
+  background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:shine 7s ease-in-out infinite}
+@keyframes shine{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.hero p{color:var(--muted);font-size:17px;max-width:560px;margin:0 auto;line-height:1.65;
+  animation:fadeUp .9s .25s cubic-bezier(.22,1,.36,1) both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+@keyframes fadeDown{from{opacity:0;transform:translateY(-18px)}to{opacity:1;transform:none}}
+
+.studio{display:grid;grid-template-columns:1.05fr .95fr;gap:22px;align-items:start}
+@media(max-width:880px){.studio{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+  padding:28px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  box-shadow:0 30px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);
+  animation:fadeUp 1s .35s cubic-bezier(.22,1,.36,1) both}
+.card.preview{animation-delay:.45s;padding:18px}
+label{display:block;font-size:11px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;
+  color:var(--muted);margin:22px 0 10px}
+label:first-child{margin-top:0}
+input[type=text],input[type=password],textarea{
+  width:100%;background:rgba(0,0,0,.32);border:1px solid var(--line);border-radius:14px;
+  color:var(--text);font:inherit;font-size:15px;padding:14px 16px;outline:none;
+  transition:border-color .3s,box-shadow .3s,background .3s}
+textarea{resize:vertical;min-height:104px;line-height:1.6}
+input::placeholder,textarea::placeholder{color:#5d6474}
+input:focus,textarea:focus{border-color:rgba(124,108,255,.75);background:rgba(0,0,0,.45);
+  box-shadow:0 0 0 4px rgba(124,108,255,.16),0 0 32px rgba(124,108,255,.12)}
+.hint{font-size:12.5px;color:#6b7284;margin-top:8px;line-height:1.55}
+
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pills input{position:absolute;opacity:0;pointer-events:none}
+.pills span{display:inline-block;padding:10px 18px;border-radius:999px;border:1px solid var(--line);
+  background:rgba(255,255,255,.03);font-size:14px;font-weight:600;color:var(--muted);cursor:pointer;
+  transition:all .35s cubic-bezier(.22,1,.36,1);user-select:none}
+.pills span:hover{color:var(--text);border-color:rgba(255,255,255,.28);transform:translateY(-1px)}
+.pills input:checked+span{color:#fff;border-color:transparent;
+  background:linear-gradient(120deg,var(--violet),#5a8bff);
+  box-shadow:0 8px 28px rgba(124,108,255,.45);transform:translateY(-1px)}
+.pills input:focus-visible+span{box-shadow:0 0 0 4px rgba(124,108,255,.35)}
+
+.generate{position:relative;width:100%;margin-top:30px;padding:17px;border:0;border-radius:16px;
+  font:inherit;font-size:16px;font-weight:700;letter-spacing:.02em;color:#fff;cursor:pointer;overflow:hidden;
+  background:linear-gradient(120deg,var(--violet),#5a8bff 55%,var(--cyan));
+  background-size:200% 100%;box-shadow:0 16px 44px rgba(108,92,255,.42);
+  transition:transform .3s cubic-bezier(.22,1,.36,1),box-shadow .3s,background-position .6s}
+.generate:hover:not(:disabled){transform:translateY(-2px);background-position:90% 0;
+  box-shadow:0 22px 56px rgba(108,92,255,.55)}
+.generate:active:not(:disabled){transform:translateY(0) scale(.99)}
+.generate:disabled{opacity:.55;cursor:wait}
+.generate::after{content:"";position:absolute;top:0;left:-80%;width:55%;height:100%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.35),transparent);
+  transform:skewX(-20deg);transition:left .7s ease}
+.generate:hover:not(:disabled)::after{left:130%}
+
+.status{display:none;align-items:center;gap:12px;margin-top:20px;font-size:14px;color:var(--muted);line-height:1.55}
+.status.show{display:flex;animation:fadeUp .5s both}
+.spinner{flex:none;width:18px;height:18px;border-radius:50%;
+  border:2px solid rgba(255,255,255,.15);border-top-color:var(--cyan);
+  animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.progress{display:none;height:4px;border-radius:99px;background:rgba(255,255,255,.08);
+  margin-top:14px;overflow:hidden}
+.progress.show{display:block}
+.progress i{display:block;height:100%;width:38%;border-radius:99px;
+  background:linear-gradient(90deg,var(--violet),var(--cyan));
+  animation:slide 1.6s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+
+.screen{position:relative;border-radius:14px;overflow:hidden;background:#000;
+  aspect-ratio:16/10;display:flex;align-items:center;justify-content:center}
+.screen video{width:100%;height:100%;object-fit:contain;display:none}
+.screen.has-video video{display:block;animation:reveal 1s cubic-bezier(.22,1,.36,1) both}
+@keyframes reveal{from{opacity:0;transform:scale(1.035)}to{opacity:1;transform:none}}
+.placeholder{text-align:center;padding:30px;transition:opacity .4s}
+.screen.has-video .placeholder{display:none}
+.placeholder .ring{width:74px;height:74px;margin:0 auto 20px;border-radius:50%;
+  border:1px solid rgba(255,255,255,.16);position:relative}
+.placeholder .ring::before{content:"";position:absolute;inset:9px;border-radius:50%;
+  border:1px dashed rgba(124,108,255,.55);animation:spin 14s linear infinite}
+.placeholder .ring::after{content:"";position:absolute;inset:0;margin:auto;width:8px;height:8px;
+  border-radius:50%;background:var(--cyan);box-shadow:0 0 22px var(--cyan);
+  animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.7);opacity:.55}}
+.placeholder h3{font-size:16px;font-weight:700;letter-spacing:.04em;margin-bottom:8px}
+.placeholder p{font-size:13.5px;color:var(--muted);line-height:1.6;max-width:300px;margin:0 auto}
+.screen.busy .placeholder .ring::before{animation-duration:1.6s}
+.download{display:none;margin-top:16px;text-align:center;padding:14px;border-radius:14px;
+  border:1px solid var(--line);background:var(--panel2);color:var(--text);
+  font-weight:700;font-size:14.5px;text-decoration:none;
+  transition:all .3s cubic-bezier(.22,1,.36,1)}
+.download:hover{border-color:rgba(56,214,255,.6);transform:translateY(-1px);
+  box-shadow:0 12px 32px rgba(56,214,255,.16)}
+.download.show{display:block;animation:fadeUp .6s both}
+
+.specs{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:22px}
+@media(max-width:720px){.specs{grid-template-columns:1fr}}
+.spec{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+  padding:24px;backdrop-filter:blur(14px);transition:transform .4s cubic-bezier(.22,1,.36,1),border-color .4s;
+  animation:fadeUp 1s .55s cubic-bezier(.22,1,.36,1) both}
+.spec:hover{transform:translateY(-4px);border-color:rgba(124,108,255,.45)}
+.spec b{display:block;font-size:26px;font-weight:800;letter-spacing:-.02em;margin-bottom:6px}
+.spec b em{font-style:normal;background:linear-gradient(90deg,var(--violet),var(--cyan));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.spec p{font-size:13.5px;color:var(--muted);line-height:1.65}
+footer{text-align:center;color:#565d6d;font-size:12.5px;letter-spacing:.14em;
+  text-transform:uppercase;padding:56px 0 8px}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="aurora"></div>
+<div class="grid-overlay"></div>
+<div class="wrap">
+  <nav>
+    <div class="brand">Jano <span>Studio</span></div>
+    <div class="nav-note">AI Video Generation</div>
+  </nav>
+
+  <header class="hero">
+    <div class="kicker">Text to Video</div>
+    <h1>Imagine it.<br><span class="grad">Watch it move.</span></h1>
+    <p>Describe a scene in words and generate a cinematic AI video of up to ten seconds, rendered on a free cloud GPU.</p>
+  </header>
+
+  <main class="studio">
+    <section class="card">
+      <label for="prompt">Prompt</label>
+      <textarea id="prompt" placeholder="A young man in a black hoodie in a dark room, neon green monitor light, cinematic, ultra realistic"></textarea>
+      <p class="hint">English prompts give the best results. Describe the subject, setting, lighting and camera movement.</p>
+
+      <label>Aspect Ratio</label>
+      <div class="pills" id="aspect">
+        <label style="margin:0"><input type="radio" name="aspect" value="9:16" checked><span>9:16 Vertical</span></label>
+        <label style="margin:0"><input type="radio" name="aspect" value="16:9"><span>16:9 Widescreen</span></label>
+      </div>
+
+      <label>Duration</label>
+      <div class="pills" id="seconds">
+        <label style="margin:0"><input type="radio" name="seconds" value="3"><span>3s</span></label>
+        <label style="margin:0"><input type="radio" name="seconds" value="5"><span>5s</span></label>
+        <label style="margin:0"><input type="radio" name="seconds" value="8"><span>8s</span></label>
+        <label style="margin:0"><input type="radio" name="seconds" value="10" checked><span>10s</span></label>
+      </div>
+
+      <label for="space">Model Server</label>
+      <input type="text" id="space" placeholder="https://your-username-space-name.hf.space">
+
+      <label for="token">Access Token <span style="letter-spacing:0;text-transform:none;font-weight:500">(optional)</span></label>
+      <input type="password" id="token" placeholder="hf_...">
+      <p class="hint">Your token stays in this browser only and unlocks the full daily free quota. Never share it with anyone.</p>
+
+      <button class="generate" id="go">Generate Video</button>
+      <div class="status" id="status"><div class="spinner" id="spinner"></div><div id="statusText"></div></div>
+      <div class="progress" id="progress"><i></i></div>
+    </section>
+
+    <section class="card preview">
+      <div class="screen" id="screen">
+        <div class="placeholder">
+          <div class="ring"></div>
+          <h3>Your video will appear here</h3>
+          <p>Generation runs on a shared free GPU, so the first render may take a few minutes.</p>
+        </div>
+        <video id="out" controls playsinline></video>
+      </div>
+      <a class="download" id="download" href="#" download="jano-studio-video.mp4">Download Video</a>
+    </section>
+  </main>
+
+  <section class="specs">
+    <div class="spec"><b><em>10s</em></b><p>Maximum duration, built by chaining two clips through the final frame for a continuous scene.</p></div>
+    <div class="spec"><b><em>24fps</em></b><p>Smooth cinematic motion at 480p, ready for Reels, Shorts and TikTok in vertical format.</p></div>
+    <div class="spec"><b><em>$0</em></b><p>Hosted on GitHub Pages with rendering on a free cloud GPU. No card, no subscription.</p></div>
+  </section>
+
+  <footer>Jano Studio — AI Video Generator</footer>
+</div>
+
+<script>
+// Jab Space ban jaye to us ka URL yahan likh sakte ho,
+// phir visitors ko URL paste nahi karna parega.
+const DEFAULT_SPACE_URL = "";
+
+const $ = id => document.getElementById(id);
+$("space").value = localStorage.getItem("spaceUrl") || DEFAULT_SPACE_URL;
+$("token").value = localStorage.getItem("hfToken") || "";
+
+const picked = name => document.querySelector('input[name="' + name + '"]:checked').value;
+
+function setStatus(text, busy) {
+  $("status").classList.add("show");
+  $("statusText").textContent = text;
+  $("spinner").style.display = busy ? "block" : "none";
+  $("progress").classList.toggle("show", !!busy);
+  $("screen").classList.toggle("busy", !!busy);
+}
+
+function fileUrl(base, file) {
+  if (!file) return null;
+  const url = typeof file === "string" ? file : (file.url || file.path);
+  if (!url) return null;
+  return url.startsWith("http") ? url : base + "/gradio_api/file=" + url;
+}
+
+function asFileData(file) {
+  if (file && typeof file === "object" && !file.meta) {
+    file.meta = {_type: "gradio.FileData"};
+  }
+  return file;
+}
+
+async function callApi(base, name, data) {
+  const headers = {"Content-Type": "application/json"};
+  const token = $("token").value.trim();
+  if (token) headers["Authorization"] = "Bearer " + token;
+  const start = await fetch(base + "/gradio_api/call/" + name, {
+    method: "POST", headers, body: JSON.stringify({data})
+  });
+  if (!start.ok) throw new Error(name + " request was not accepted (" + start.status + ")");
+  const {event_id} = await start.json();
+  const stream = await fetch(base + "/gradio_api/call/" + name + "/" + event_id, {headers});
+  const reader = stream.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const {value, done} = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), {stream: !done});
+    const events = buffer.split("\n\n");
+    buffer = events.pop();
+    for (const block of events) {
+      const event = (block.match(/^event: (.+)$/m) || [])[1];
+      const raw = (block.match(/^data: (.+)$/m) || [])[1];
+      if (!raw) continue;
+      if (event === "error") throw new Error(raw);
+      if (event === "complete") return JSON.parse(raw);
+    }
+    if (done) throw new Error(name + " returned no result.");
+  }
+}
+
+$("go").onclick = async () => {
+  const base = $("space").value.trim().replace(/\/$/, "");
+  const prompt = $("prompt").value.trim();
+  const aspect = picked("aspect");
+  const seconds = Number(picked("seconds"));
+  if (!base) return setStatus("Pehle model server ka URL paste karo.", false);
+  if (!prompt) return setStatus("Pehle prompt likho.", false);
+  localStorage.setItem("spaceUrl", base);
+  localStorage.setItem("hfToken", $("token").value.trim());
+  $("go").disabled = true;
+  $("download").classList.remove("show");
+  try {
+    let finalFile;
+    if (seconds <= 5) {
+      setStatus("Video ban rahi hai. Pehli dafa model load honay mein time lagega.", true);
+      const data = await callApi(base, "generate_video", [prompt, aspect, seconds]);
+      finalFile = data[0];
+    } else {
+      const secondPart = seconds - 5;
+      setStatus("Pehla 5 second ka clip ban raha hai.", true);
+      const first = await callApi(base, "generate_video", [prompt, aspect, 5]);
+      setStatus("Pehla clip tayyar hai. Dusra " + secondPart + " second ka clip ban raha hai.", true);
+      const second = await callApi(base, "extend_video",
+        [prompt, aspect, asFileData(first[1]), secondPart]);
+      setStatus("Dono clips jod raha hoon.", true);
+      const joined = await callApi(base, "stitch_videos",
+        [asFileData(first[0]), asFileData(second[0])]);
+      finalFile = joined[0];
+    }
+    const full = fileUrl(base, finalFile);
+    if (!full) throw new Error("Video ka link nahi mila.");
+    $("out").src = full;
+    $("screen").classList.add("has-video");
+    $("download").href = full;
+    $("download").classList.add("show");
+    setStatus("Video tayyar hai: " + seconds + " seconds.", false);
+  } catch (e) {
+    setStatus("Error: " + e.message + " — error ka screenshot bhej do, main fix kar dunga.", false);
+  } finally {
+    $("go").disabled = false;
+    $("progress").classList.remove("show");
+    $("screen").classList.remove("busy");
+  }
+};
+</script>
+</body>
+</html>
