@@ -195,12 +195,9 @@ footer{text-align:center;color:#565d6d;font-size:12.5px;letter-spacing:.14em;
         <label style="margin:0"><input type="radio" name="seconds" value="10" checked><span>10s</span></label>
       </div>
 
-      <label for="space">Model Server</label>
-      <input type="text" id="space" placeholder="https://your-username-space-name.hf.space">
-
       <label for="token">Access Token <span style="letter-spacing:0;text-transform:none;font-weight:500">(optional)</span></label>
       <input type="password" id="token" placeholder="hf_...">
-      <p class="hint">Your token stays in this browser only and unlocks the full daily free quota. Never share it with anyone.</p>
+      <p class="hint">Paste your free Hugging Face token here to unlock the full daily quota. It stays in this browser only. Never share it with anyone.</p>
 
       <button class="generate" id="go">Generate Video</button>
       <div class="status" id="status"><div class="spinner" id="spinner"></div><div id="statusText"></div></div>
@@ -221,8 +218,8 @@ footer{text-align:center;color:#565d6d;font-size:12.5px;letter-spacing:.14em;
   </main>
 
   <section class="specs">
-    <div class="spec"><b><em>10s</em></b><p>Maximum duration, built by chaining two clips through the final frame for a continuous scene.</p></div>
-    <div class="spec"><b><em>24fps</em></b><p>Smooth cinematic motion at 480p, ready for Reels, Shorts and TikTok in vertical format.</p></div>
+    <div class="spec"><b><em>10s</em></b><p>Maximum duration in a single continuous scene, generated in one render.</p></div>
+    <div class="spec"><b><em>Wan 2.2</em></b><p>Rendered by the Wan 2.2 video model from an AI-generated first frame, ready for Reels, Shorts and TikTok.</p></div>
     <div class="spec"><b><em>$0</em></b><p>Hosted on GitHub Pages with rendering on a free cloud GPU. No card, no subscription.</p></div>
   </section>
 
@@ -230,14 +227,14 @@ footer{text-align:center;color:#565d6d;font-size:12.5px;letter-spacing:.14em;
 </div>
 
 <script>
-// Jab Space ban jaye to us ka URL yahan likh sakte ho,
-// phir visitors ko URL paste nahi karna parega.
-const DEFAULT_SPACE_URL = "";
+// Interim free engines (public ZeroGPU Spaces) until Jano's own Space
+// unlocks after his Hugging Face account is 30 days old.
+const IMAGE_SPACE = "https://black-forest-labs-flux-1-schnell.hf.space";
+const VIDEO_SPACE = "https://deamicis-wan2.hf.space";
+const NEGATIVE = "blurry, distorted, deformed hands, watermark, text, low quality, static, frozen";
 
 const $ = id => document.getElementById(id);
-$("space").value = localStorage.getItem("spaceUrl") || DEFAULT_SPACE_URL;
 $("token").value = localStorage.getItem("hfToken") || "";
-
 const picked = name => document.querySelector('input[name="' + name + '"]:checked').value;
 
 function setStatus(text, busy) {
@@ -255,17 +252,13 @@ function fileUrl(base, file) {
   return url.startsWith("http") ? url : base + "/gradio_api/file=" + url;
 }
 
-function asFileData(file) {
-  if (file && typeof file === "object" && !file.meta) {
-    file.meta = {_type: "gradio.FileData"};
-  }
-  return file;
-}
-
 async function callApi(base, name, data) {
   const headers = {"Content-Type": "application/json"};
   const token = $("token").value.trim();
-  if (token) headers["Authorization"] = "Bearer " + token;
+  if (token) {
+    headers["Authorization"] = "Bearer " + token;
+    headers["X-HF-Authorization"] = "Bearer " + token;
+  }
   const start = await fetch(base + "/gradio_api/call/" + name, {
     method: "POST", headers, body: JSON.stringify({data})
   });
@@ -292,35 +285,31 @@ async function callApi(base, name, data) {
 }
 
 $("go").onclick = async () => {
-  const base = $("space").value.trim().replace(/\/$/, "");
   const prompt = $("prompt").value.trim();
   const aspect = picked("aspect");
   const seconds = Number(picked("seconds"));
-  if (!base) return setStatus("Pehle model server ka URL paste karo.", false);
   if (!prompt) return setStatus("Pehle prompt likho.", false);
-  localStorage.setItem("spaceUrl", base);
   localStorage.setItem("hfToken", $("token").value.trim());
   $("go").disabled = true;
   $("download").classList.remove("show");
   try {
-    let finalFile;
-    if (seconds <= 5) {
-      setStatus("Video ban rahi hai. Pehli dafa model load honay mein time lagega.", true);
-      const data = await callApi(base, "generate_video", [prompt, aspect, seconds]);
-      finalFile = data[0];
-    } else {
-      const secondPart = seconds - 5;
-      setStatus("Pehla 5 second ka clip ban raha hai.", true);
-      const first = await callApi(base, "generate_video", [prompt, aspect, 5]);
-      setStatus("Pehla clip tayyar hai. Dusra " + secondPart + " second ka clip ban raha hai.", true);
-      const second = await callApi(base, "extend_video",
-        [prompt, aspect, asFileData(first[1]), secondPart]);
-      setStatus("Dono clips jod raha hoon.", true);
-      const joined = await callApi(base, "stitch_videos",
-        [asFileData(first[0]), asFileData(second[0])]);
-      finalFile = joined[0];
-    }
-    const full = fileUrl(base, finalFile);
+    const width = aspect === "9:16" ? 576 : 1024;
+    const height = aspect === "9:16" ? 1024 : 576;
+    setStatus("Pehla frame ban raha hai.", true);
+    const image = await callApi(IMAGE_SPACE, "infer",
+      [prompt + ", cinematic still frame, ultra realistic, detailed", 0, true, width, height, 4]);
+    const imageUrl = fileUrl(IMAGE_SPACE, image[0]);
+    if (!imageUrl) throw new Error("Pehla frame nahi bana.");
+    setStatus("Frame tayyar hai. Ab " + seconds + " second ki video ban rahi hai, is mein kuch minute lag sakte hain.", true);
+    const video = await callApi(VIDEO_SPACE, "generate_video", [
+      {url: imageUrl, meta: {_type: "gradio.FileData"}},
+      null,
+      prompt + ", smooth cinematic motion, same character, same scene",
+      4, NEGATIVE, seconds, 1, 1, 42, true, 6,
+      "UniPCMultistep", 3, "16", true, true
+    ]);
+    const out = video[1] || (video[0] && video[0].video);
+    const full = fileUrl(VIDEO_SPACE, out);
     if (!full) throw new Error("Video ka link nahi mila.");
     $("out").src = full;
     $("screen").classList.add("has-video");
