@@ -252,9 +252,9 @@ function fileUrl(base, file) {
   return url.startsWith("http") ? url : base + "/gradio_api/file=" + url;
 }
 
-async function callApi(base, name, data) {
+async function callApi(base, name, data, useToken = true) {
   const headers = {"Content-Type": "application/json"};
-  const token = $("token").value.trim();
+  const token = useToken ? $("token").value.trim() : "";
   if (token) {
     headers["Authorization"] = "Bearer " + token;
     headers["X-HF-Authorization"] = "Bearer " + token;
@@ -277,10 +277,19 @@ async function callApi(base, name, data) {
       const event = (block.match(/^event: (.+)$/m) || [])[1];
       const raw = (block.match(/^data: (.+)$/m) || [])[1];
       if (!raw) continue;
-      if (event === "error") throw new Error(raw);
+      if (event === "error") throw new Error(raw && raw !== "null" ? raw : "engine-error");
       if (event === "complete") return JSON.parse(raw);
     }
     if (done) throw new Error(name + " returned no result.");
+  }
+}
+
+async function callEngine(base, name, data) {
+  try {
+    return await callApi(base, name, data, true);
+  } catch (e) {
+    if (e.message !== "engine-error") throw e;
+    return await callApi(base, name, data, false);
   }
 }
 
@@ -296,12 +305,12 @@ $("go").onclick = async () => {
     const width = aspect === "9:16" ? 576 : 1024;
     const height = aspect === "9:16" ? 1024 : 576;
     setStatus("Pehla frame ban raha hai.", true);
-    const image = await callApi(IMAGE_SPACE, "infer",
+    const image = await callEngine(IMAGE_SPACE, "infer",
       [prompt + ", cinematic still frame, ultra realistic, detailed", 0, true, width, height, 4]);
     const imageUrl = fileUrl(IMAGE_SPACE, image[0]);
     if (!imageUrl) throw new Error("Pehla frame nahi bana.");
     setStatus("Frame tayyar hai. Ab " + seconds + " second ki video ban rahi hai, is mein kuch minute lag sakte hain.", true);
-    const video = await callApi(VIDEO_SPACE, "generate_video", [
+    const video = await callEngine(VIDEO_SPACE, "generate_video", [
       {url: imageUrl, meta: {_type: "gradio.FileData"}},
       null,
       prompt + ", smooth cinematic motion, same character, same scene",
@@ -317,7 +326,7 @@ $("go").onclick = async () => {
     $("download").classList.add("show");
     setStatus("Video tayyar hai: " + seconds + " seconds.", false);
   } catch (e) {
-    setStatus("Error: " + e.message + " — error ka screenshot bhej do, main fix kar dunga.", false);
+    setStatus("Error: " + (e.message === "engine-error" ? "free engine ne is waqt jawab nahi diya, thodi der baad dobara try karo" : e.message) + " — error ka screenshot bhej do, main fix kar dunga.", false);
   } finally {
     $("go").disabled = false;
     $("progress").classList.remove("show");
