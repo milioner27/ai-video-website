@@ -158,6 +158,7 @@ input:focus,textarea:focus{border-color:rgba(124,108,255,.75);background:rgba(0,
 footer{text-align:center;color:#565d6d;font-size:12.5px;letter-spacing:.14em;
   text-transform:uppercase;padding:56px 0 8px}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+input[type=file]{width:100%;padding:12px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.04);color:var(--text);font:inherit}
 </style>
 </head>
 <body>
@@ -170,13 +171,29 @@ footer{text-align:center;color:#565d6d;font-size:12.5px;letter-spacing:.14em;
   </nav>
 
   <header class="hero">
-    <div class="kicker">Text to Video</div>
-    <h1>Imagine it.<br><span class="grad">Watch it move.</span></h1>
-    <p>Describe a scene in words and generate a cinematic AI video of up to ten seconds, rendered on a free cloud GPU.</p>
+    <div class="kicker">Lip Sync Studio</div>
+    <h1>One photo.<br><span class="grad">Your voice. It speaks.</span></h1>
+    <p>Select a portrait image and a voice recording, then generate a lip-sync video as long as your voice, rendered free on a cloud GPU.</p>
   </header>
 
   <main class="studio">
     <section class="card">
+      <label>Mode</label>
+      <div class="pills" id="mode">
+        <label style="margin:0"><input type="radio" name="mode" value="lipsync" checked><span>Lip Sync</span></label>
+        <label style="margin:0"><input type="radio" name="mode" value="prompt"><span>Prompt Video</span></label>
+      </div>
+
+      <div id="lipsyncFields">
+        <label for="faceImage">Portrait Image</label>
+        <input type="file" id="faceImage" accept="image/*">
+        <p class="hint">Clear front-facing photo, shoulders up, works best.</p>
+        <label for="voiceAudio">Voice Audio</label>
+        <input type="file" id="voiceAudio" accept="audio/*">
+        <p class="hint">MP3 or WAV. The video will be exactly as long as this voice.</p>
+      </div>
+
+      <div id="promptFields" style="display:none">
       <label for="prompt">Prompt</label>
       <textarea id="prompt" placeholder="A young man in a black hoodie in a dark room, neon green monitor light, cinematic, ultra realistic"></textarea>
       <p class="hint">English prompts give the best results. Describe the subject, setting, lighting and camera movement.</p>
@@ -193,6 +210,8 @@ footer{text-align:center;color:#565d6d;font-size:12.5px;letter-spacing:.14em;
         <label style="margin:0"><input type="radio" name="seconds" value="5"><span>5s</span></label>
         <label style="margin:0"><input type="radio" name="seconds" value="8"><span>8s</span></label>
         <label style="margin:0"><input type="radio" name="seconds" value="10" checked><span>10s</span></label>
+      </div>
+
       </div>
 
       <label for="token">Access Token <span style="letter-spacing:0;text-transform:none;font-weight:500">(optional)</span></label>
@@ -218,8 +237,8 @@ footer{text-align:center;color:#565d6d;font-size:12.5px;letter-spacing:.14em;
   </main>
 
   <section class="specs">
-    <div class="spec"><b><em>5s</em></b><p>Maximum duration on the current free engine. Longer clips arrive with the dedicated server.</p></div>
-    <div class="spec"><b><em>Wan 2.2</em></b><p>Rendered by the Wan 2.2 video model from an AI-generated first frame, ready for Reels, Shorts and TikTok.</p></div>
+    <div class="spec"><b><em>Voice</em></b><p>Lip-sync duration follows your audio, second for second.</p></div>
+    <div class="spec"><b><em>Wav2Lip</em></b><p>Precise lip movement generated from one photo and your voice, with face enhancement.</p></div>
     <div class="spec"><b><em>$0</em></b><p>Hosted on GitHub Pages with rendering on a free cloud GPU. No card, no subscription.</p></div>
   </section>
 
@@ -230,6 +249,7 @@ footer{text-align:center;color:#565d6d;font-size:12.5px;letter-spacing:.14em;
 // Interim free engines (public ZeroGPU Spaces) until Jano's own Space
 // unlocks after his Hugging Face account is 30 days old.
 const IMAGE_SPACE = "https://black-forest-labs-flux-1-schnell.hf.space";
+const LIPSYNC_SPACE = "https://ruslanmv-avatar-renderer.hf.space";
 const VIDEO_SPACE = "https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space"; // fallback engine, max 5s
 const NEGATIVE = "blurry, distorted, deformed hands, watermark, text, low quality, static, frozen";
 
@@ -292,7 +312,61 @@ async function callEngine(base, name, data) {
   }
 }
 
+
+document.querySelectorAll('input[name="mode"]').forEach(r => r.onchange = () => {
+  const lip = picked("mode") === "lipsync";
+  $("lipsyncFields").style.display = lip ? "" : "none";
+  $("promptFields").style.display = lip ? "none" : "";
+  $("go").textContent = lip ? "Generate Lip Sync" : "Generate Video";
+});
+$("go").textContent = "Generate Lip Sync";
+
+async function uploadTo(base, file) {
+  const form = new FormData();
+  form.append("files", file, file.name);
+  const headers = {};
+  const tok = $("token").value.trim();
+  if (tok) headers["Authorization"] = "Bearer " + tok;
+  const up = await fetch(base + "/gradio_api/upload", {method: "POST", headers, body: form});
+  if (!up.ok) throw new Error("Upload nahi hua (" + up.status + ")");
+  const paths = await up.json();
+  return {path: paths[0], orig_name: file.name, meta: {_type: "gradio.FileData"}};
+}
+
+async function runLipSync() {
+  const img = $("faceImage").files[0];
+  const aud = $("voiceAudio").files[0];
+  if (!img) return setStatus("Pehle portrait image select karo.", false);
+  if (!aud) return setStatus("Pehle voice audio select karo.", false);
+  localStorage.setItem("hfToken", $("token").value.trim());
+  $("go").disabled = true;
+  $("download").classList.remove("show");
+  try {
+    setStatus("Image aur voice upload ho rahe hain.", true);
+    const imageRef = await uploadTo(LIPSYNC_SPACE, img);
+    const audioRef = await uploadTo(LIPSYNC_SPACE, aud);
+    setStatus("Lip-sync video ban rahi hai, voice ki length ke barabar. Kuch minute lag sakte hain, page refresh mat karna.", true);
+    const result = await callEngine(LIPSYNC_SPACE, "predict",
+      [imageRef, audioRef, "", "en-US-AriaNeural", 0, 0, "standard", [], "wav2lip_fast"]);
+    const out = (result[0] && result[0].video) || result[0];
+    const full = fileUrl(LIPSYNC_SPACE, out);
+    if (!full) throw new Error("Video ka link nahi mila.");
+    $("out").src = full;
+    $("screen").classList.add("has-video");
+    $("download").href = full;
+    $("download").classList.add("show");
+    setStatus("Lip-sync video tayyar hai. Download kar lo.", false);
+  } catch (e) {
+    setStatus("Error: " + (e.message === "engine-error" ? "free engine ne jawab nahi diya, thodi der baad dobara try karo" : e.message) + " — error ka screenshot bhej do, main fix kar dunga.", false);
+  } finally {
+    $("go").disabled = false;
+    $("progress").classList.remove("show");
+    $("screen").classList.remove("busy");
+  }
+}
+
 $("go").onclick = async () => {
+  if (picked("mode") === "lipsync") return runLipSync();
   const prompt = $("prompt").value.trim();
   const aspect = picked("aspect");
   const requestedSeconds = Number(picked("seconds"));
