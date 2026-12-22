@@ -218,7 +218,7 @@ footer{text-align:center;color:#565d6d;font-size:12.5px;letter-spacing:.14em;
   </main>
 
   <section class="specs">
-    <div class="spec"><b><em>10s</em></b><p>Maximum duration in a single continuous scene, generated in one render.</p></div>
+    <div class="spec"><b><em>5s</em></b><p>Maximum duration on the current free engine. Longer clips arrive with the dedicated server.</p></div>
     <div class="spec"><b><em>Wan 2.2</em></b><p>Rendered by the Wan 2.2 video model from an AI-generated first frame, ready for Reels, Shorts and TikTok.</p></div>
     <div class="spec"><b><em>$0</em></b><p>Hosted on GitHub Pages with rendering on a free cloud GPU. No card, no subscription.</p></div>
   </section>
@@ -230,7 +230,7 @@ footer{text-align:center;color:#565d6d;font-size:12.5px;letter-spacing:.14em;
 // Interim free engines (public ZeroGPU Spaces) until Jano's own Space
 // unlocks after his Hugging Face account is 30 days old.
 const IMAGE_SPACE = "https://black-forest-labs-flux-1-schnell.hf.space";
-const VIDEO_SPACE = "https://deamicis-wan2.hf.space";
+const VIDEO_SPACE = "https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space"; // fallback engine, max 5s
 const NEGATIVE = "blurry, distorted, deformed hands, watermark, text, low quality, static, frozen";
 
 const $ = id => document.getElementById(id);
@@ -295,7 +295,8 @@ async function callEngine(base, name, data) {
 $("go").onclick = async () => {
   const prompt = $("prompt").value.trim();
   const aspect = picked("aspect");
-  const seconds = Number(picked("seconds"));
+  const requestedSeconds = Number(picked("seconds"));
+    const seconds = Math.min(requestedSeconds, 5); // fallback engine ki limit
   if (!prompt) return setStatus("Pehle prompt likho.", false);
   localStorage.setItem("hfToken", $("token").value.trim());
   $("go").disabled = true;
@@ -325,21 +326,19 @@ $("go").onclick = async () => {
     } catch (e) { /* url wala frame hi istemal hoga */ }
     const video = await callEngine(VIDEO_SPACE, "generate_video", [
       frameRef,
-      null,
       prompt + ", smooth cinematic motion, same character, same scene",
-      4, NEGATIVE, seconds, 1, 1, 42, true, 6,
-      "UniPCMultistep", 3, "16", true, true
+      6, NEGATIVE, seconds, 1, 1, 42, false
     ]);
-    const out = video[1] || (video[0] && video[0].video);
+    const out = (video[0] && video[0].video) || video[0];
     const full = fileUrl(VIDEO_SPACE, out);
     if (!full) throw new Error("Video ka link nahi mila.");
     $("out").src = full;
     $("screen").classList.add("has-video");
     $("download").href = full;
     $("download").classList.add("show");
-    setStatus("Video tayyar hai: " + seconds + " seconds.", false);
+    setStatus("Video tayyar hai: " + seconds + " seconds." + (requestedSeconds > seconds ? " Is free engine ki limit 5 second hai, 8-10 second apne server par milega." : ""), false);
   } catch (e) {
-    setStatus("Error: " + (e.message === "engine-error" ? "free engine ne is waqt jawab nahi diya, thodi der baad dobara try karo" : e.message) + " — error ka screenshot bhej do, main fix kar dunga.", false);
+    setStatus("Error: " + (e.message === "engine-error" ? "free engine ne jawab nahi diya (" + e.message + "), thodi der baad dobara try karo" : e.message) + " — error ka screenshot bhej do, main fix kar dunga.", false);
   } finally {
     $("go").disabled = false;
     $("progress").classList.remove("show");
