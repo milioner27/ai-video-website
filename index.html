@@ -214,10 +214,6 @@ input[type=file]{width:100%;padding:12px;border:1px solid var(--border);border-r
 
       </div>
 
-      <label for="token">Access Token <span style="letter-spacing:0;text-transform:none;font-weight:500">(optional)</span></label>
-      <input type="password" id="token" placeholder="hf_...">
-      <p class="hint">Paste your free Hugging Face token here to unlock the full daily quota. It stays in this browser only. Never share it with anyone.</p>
-
       <button class="generate" id="go">Generate Video</button>
       <div class="status" id="status"><div class="spinner" id="spinner"></div><div id="statusText"></div></div>
       <div class="progress" id="progress"><i></i></div>
@@ -249,12 +245,14 @@ input[type=file]{width:100%;padding:12px;border:1px solid var(--border);border-r
 // Interim free engines (public ZeroGPU Spaces) until Jano's own Space
 // unlocks after his Hugging Face account is 30 days old.
 const IMAGE_SPACE = "https://black-forest-labs-flux-1-schnell.hf.space";
+const BACKEND = "https://jano-studio-backend.milionerkhan99.workers.dev";
+const proxyUrl = (base, path) => BACKEND + "/?host=" + new URL(base).host + "&path=" + encodeURIComponent(path);
 const LIPSYNC_SPACE = "https://ruslanmv-avatar-renderer.hf.space";
 const VIDEO_SPACE = "https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space"; // fallback engine, max 5s
 const NEGATIVE = "blurry, distorted, deformed hands, watermark, text, low quality, static, frozen";
 
 const $ = id => document.getElementById(id);
-$("token").value = localStorage.getItem("hfToken") || "";
+
 const picked = name => document.querySelector('input[name="' + name + '"]:checked').value;
 
 function setStatus(text, busy) {
@@ -274,16 +272,12 @@ function fileUrl(base, file) {
 
 async function callApi(base, name, data, useToken = true) {
   const headers = {"Content-Type": "application/json"};
-  const token = useToken ? $("token").value.trim() : "";
-  if (token) {
-    headers["Authorization"] = "Bearer " + token;
-  }
-  const start = await fetch(base + "/gradio_api/call/" + name, {
+  const start = await fetch(proxyUrl(base, "/gradio_api/call/" + name), {
     method: "POST", headers, body: JSON.stringify({data})
   });
   if (!start.ok) throw new Error(name + " request was not accepted (" + start.status + ")");
   const {event_id} = await start.json();
-  const stream = await fetch(base + "/gradio_api/call/" + name + "/" + event_id, {headers});
+  const stream = await fetch(proxyUrl(base, "/gradio_api/call/" + name + "/" + event_id), {headers});
   const reader = stream.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -324,10 +318,7 @@ $("go").textContent = "Generate Lip Sync";
 async function uploadTo(base, file) {
   const form = new FormData();
   form.append("files", file, file.name);
-  const headers = {};
-  const tok = $("token").value.trim();
-  if (tok) headers["Authorization"] = "Bearer " + tok;
-  const up = await fetch(base + "/gradio_api/upload", {method: "POST", headers, body: form});
+  const up = await fetch(proxyUrl(base, "/gradio_api/upload"), {method: "POST", body: form});
   if (!up.ok) throw new Error("Upload nahi hua (" + up.status + ")");
   const paths = await up.json();
   return {path: paths[0], orig_name: file.name, meta: {_type: "gradio.FileData"}};
@@ -338,7 +329,7 @@ async function runLipSync() {
   const aud = $("voiceAudio").files[0];
   if (!img) return setStatus("Pehle portrait image select karo.", false);
   if (!aud) return setStatus("Pehle voice audio select karo.", false);
-  localStorage.setItem("hfToken", $("token").value.trim());
+  
   $("go").disabled = true;
   $("download").classList.remove("show");
   try {
@@ -372,7 +363,7 @@ $("go").onclick = async () => {
   const requestedSeconds = Number(picked("seconds"));
     const seconds = Math.min(requestedSeconds, 5); // fallback engine ki limit
   if (!prompt) return setStatus("Pehle prompt likho.", false);
-  localStorage.setItem("hfToken", $("token").value.trim());
+  
   $("go").disabled = true;
   $("download").classList.remove("show");
   try {
@@ -389,10 +380,7 @@ $("go").onclick = async () => {
       const blob = await (await fetch(imageUrl)).blob();
       const form = new FormData();
       form.append("files", blob, "frame.webp");
-      const upHeaders = {};
-      const tok = $("token").value.trim();
-      if (tok) upHeaders["Authorization"] = "Bearer " + tok;
-      const up = await fetch(VIDEO_SPACE + "/gradio_api/upload", {method: "POST", headers: upHeaders, body: form});
+      const up = await fetch(proxyUrl(VIDEO_SPACE, "/gradio_api/upload"), {method: "POST", body: form});
       if (up.ok) {
         const paths = await up.json();
         if (paths && paths[0]) frameRef = {path: paths[0], meta: {_type: "gradio.FileData"}};
